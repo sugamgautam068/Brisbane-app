@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Waypoint — Automated Test Report</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css" />
+<link rel="stylesheet" href="css/components.css" />
+<style>
+  /* Page-specific styles for the test report only — everything else
+     (colors, fonts, radii, shadows) is inherited from the app's own
+     design tokens in style.css so this reads as part of Waypoint,
+     not a bolted-on generic dashboard. */
+  .report-header {
+    background: var(--navy); color: #fff; padding: 34px 24px;
+  }
+  .report-header__inner { max-width: 980px; margin: 0 auto; }
+  .report-eyebrow {
+    font-family: var(--font-mono); text-transform: uppercase; letter-spacing: 0.1em;
+    font-size: 0.72rem; color: var(--gold);
+  }
+  .report-header h1 { font-family: var(--font-display); font-size: 1.9rem; margin: 6px 0 4px; }
+  .report-meta { color: rgba(255,255,255,0.7); font-size: 0.86rem; }
+
+  .summary-strip {
+    max-width: 980px; margin: -26px auto 0; padding: 0 24px;
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px;
+  }
+  .summary-card {
+    background: var(--paper-raised); border: 1px solid var(--line); border-radius: var(--radius);
+    box-shadow: var(--shadow-md); padding: 16px 18px;
+  }
+  .summary-card__num { font-family: var(--font-display); font-size: 1.7rem; font-weight: 600; color: var(--navy); }
+  .summary-card__label { font-size: 0.78rem; color: var(--ink-soft); margin-top: 2px; }
+  .summary-card--pass .summary-card__num { color: var(--teal); }
+  .summary-card--fail .summary-card__num { color: var(--coral); }
+
+  .report-body { max-width: 980px; margin: 0 auto; padding: 36px 24px 60px; }
+
+  .suite-card {
+    background: var(--paper-raised); border: 1px solid var(--line); border-radius: var(--radius);
+    margin-bottom: 16px; overflow: hidden; box-shadow: var(--shadow-sm);
+  }
+  .suite-card__head {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 14px 18px; background: var(--paper);
+  }
+  .suite-card__title { font-family: var(--font-display); font-weight: 600; color: var(--navy); }
+  .suite-card__tally { font-family: var(--font-mono); font-size: 0.82rem; }
+  .suite-card__tally.all-pass { color: var(--teal); }
+  .suite-card__tally.has-fail { color: var(--coral); }
+
+  .test-row {
+    display: flex; align-items: flex-start; gap: 10px;
+    padding: 10px 18px; border-top: 1px solid var(--line); font-size: 0.9rem;
+  }
+  .test-row__icon {
+    flex-shrink: 0; width: 20px; height: 20px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 0.72rem; font-weight: 700; margin-top: 1px;
+  }
+  .test-row--pass .test-row__icon { background: var(--teal-light); color: var(--teal); }
+  .test-row--fail .test-row__icon { background: var(--coral-light); color: var(--coral); }
+  .test-row__name { flex: 1; }
+  .test-row__error {
+    font-family: var(--font-mono); font-size: 0.78rem; color: var(--coral);
+    margin-top: 4px; word-break: break-word;
+  }
+
+  .report-footnote { font-size: 0.82rem; color: var(--ink-soft); margin-top: 22px; }
+  .report-actions { margin-top: 18px; display: flex; gap: 10px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+
+<header class="report-header">
+  <div class="report-header__inner">
+    <div class="report-eyebrow">Waypoint · Quality Assurance</div>
+    <h1>Automated Test Report</h1>
+    <div class="report-meta" id="report-meta">Running tests…</div>
+  </div>
+</header>
+
+<div class="summary-strip" id="summary-strip"></div>
+
+<main class="report-body">
+  <div id="suite-list">Loading test suites…</div>
+  <div class="report-actions">
+    <button class="btn btn-primary btn-sm" id="rerun-btn">Re-run tests</button>
+    <a class="btn btn-outline btn-sm" href="index.html">Back to app</a>
+  </div>
+  <p class="report-footnote">
+    These tests exercise the real app modules (DB, Search, Favorites, Compare, Budget) directly —
+    nothing here is mocked. Everything written to storage during the run is captured and restored
+    afterwards, so this never affects real saved data in this browser.
+  </p>
+</main>
+
+<!-- App modules under test (same load order as index.html) -->
+<script src="js/data.js"></script>
+<script src="js/auth.js"></script>
+<script src="js/notifications.js"></script>
+<script src="js/search.js"></script>
+<script src="js/recommendations.js"></script>
+<script src="js/bookings.js"></script>
+<script src="js/itineraries.js"></script>
+<script src="js/payments.js"></script>
+<script src="js/reviews.js"></script>
+<script src="js/favorites.js"></script>
+<script src="js/compare.js"></script>
+<script src="js/budget.js"></script>
+
+<!-- Test runner -->
+<script src="js/test-framework.js"></script>
+<script src="js/test-suites.js"></script>
+
+<script>
+  /* Snapshot every localStorage key before running, and restore the exact
+     original state afterwards — including deleting any keys that were
+     created during the run (e.g. Favorites/Compare's "guest" bucket)
+     and undoing anything a test wrote into a real table. */
+  function withStorageSnapshot(fn) {
+    const before = {};
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      before[k] = localStorage.getItem(k);
+    }
+    try {
+      return fn();
+    } finally {
+      const after = [];
+      for (let i = 0; i < localStorage.length; i++) after.push(localStorage.key(i));
+      after.forEach(k => { if (!(k in before)) localStorage.removeItem(k); });
+      Object.keys(before).forEach(k => localStorage.setItem(k, before[k]));
+    }
+  }
+
+  function esc(s) {
+    const d = document.createElement('div');
+    d.textContent = String(s);
+    return d.innerHTML;
+  }
+
+  function renderReport(suites) {
+    const totalTests = suites.reduce((sum, s) => sum + s.total, 0);
+    const totalPassed = suites.reduce((sum, s) => sum + s.passed, 0);
+    const totalFailed = totalTests - totalPassed;
+
+    document.getElementById('report-meta').textContent =
+      `Ran ${totalTests} tests across ${suites.length} suites — ${new Date().toLocaleString()}`;
+
+    document.getElementById('summary-strip').innerHTML = `
+      <div class="summary-card">
+        <div class="summary-card__num">${totalTests}</div>
+        <div class="summary-card__label">Total tests</div>
+      </div>
+      <div class="summary-card summary-card--pass">
+        <div class="summary-card__num">${totalPassed}</div>
+        <div class="summary-card__label">Passed</div>
+      </div>
+      <div class="summary-card summary-card--fail">
+        <div class="summary-card__num">${totalFailed}</div>
+        <div class="summary-card__label">Failed</div>
+      </div>
+      <div class="summary-card">
+        <div class="summary-card__num">${totalTests ? Math.round((totalPassed / totalTests) * 100) : 0}%</div>
+        <div class="summary-card__label">Pass rate</div>
+      </div>
+    `;
+
+    document.getElementById('suite-list').innerHTML = suites.map(suite => `
+      <div class="suite-card">
+        <div class="suite-card__head">
+          <div class="suite-card__title">${esc(suite.name)}</div>
+          <div class="suite-card__tally ${suite.passed === suite.total ? 'all-pass' : 'has-fail'}">
+            ${suite.passed}/${suite.total} passed
+          </div>
+        </div>
+        ${suite.results.map(r => `
+          <div class="test-row test-row--${r.pass ? 'pass' : 'fail'}">
+            <span class="test-row__icon">${r.pass ? '✓' : '✕'}</span>
+            <div class="test-row__name">
+              ${esc(r.name)}
+              ${!r.pass ? `<div class="test-row__error">${esc(r.error)}</div>` : ''}
+            </div>
+          </div>
+        `).join('')}
+      </div>
+    `).join('');
+  }
+
+  function runAll() {
+    document.getElementById('suite-list').innerHTML = '<p class="muted">Running…</p>';
+    seedDatabase(); // ensure the app's normal seed data exists before testing against it
+    const suites = withStorageSnapshot(() => TestKit.run());
+    renderReport(suites);
+  }
+
+  document.getElementById('rerun-btn').onclick = runAll;
+  runAll();
+</script>
+</body>
+</html>
